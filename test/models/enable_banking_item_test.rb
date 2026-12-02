@@ -364,4 +364,28 @@ class EnableBankingItemTest < ActiveSupport::TestCase
     assert_nil account.iban
     assert_equal "uid_new", account.account_id
   end
+
+  test "building the provider from an undecryptable client_certificate raises an actionable error" do
+    skip "Encryption not configured" unless EnableBankingItem.encryption_ready?
+
+    @item.save!
+    ciphertext_blob = {
+      "p" => "dGVzdF9jaXBoZXJ0ZXh0",
+      "h" => { "iv" => "aXZpdml2aXZpdml2", "at" => "YXV0aHRhZ2F1dGh0YWc=" }
+    }.to_json
+    ActiveRecord::Base.connection.execute(
+      ActiveRecord::Base.sanitize_sql([
+        "UPDATE enable_banking_items SET client_certificate = ? WHERE id = ?",
+        ciphertext_blob, @item.id
+      ])
+    )
+    reloaded = EnableBankingItem.find(@item.id)
+
+    error = assert_raises Provider::EnableBanking::EnableBankingError do
+      reloaded.enable_banking_provider
+    end
+
+    assert_equal :undecrypted_certificate, error.error_type
+    assert_match(/could not be decrypted/i, error.message)
+  end
 end

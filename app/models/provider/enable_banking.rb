@@ -297,11 +297,34 @@ class Provider::EnableBanking
     end
 
     def extract_private_key(certificate_pem)
+      ensure_decrypted_certificate!(certificate_pem)
+
       # Extract private key from PEM certificate
       OpenSSL::PKey::RSA.new(certificate_pem)
     rescue OpenSSL::PKey::RSAError => e
       Rails.logger.error "Enable Banking: Failed to parse private key: #{e.message}"
       raise EnableBankingError.new("Invalid private key: #{e.message}", :invalid_certificate)
+    end
+
+    def ensure_decrypted_certificate!(certificate_pem)
+      return unless looks_like_encrypted_payload?(certificate_pem)
+
+      Rails.logger.error "Enable Banking: stored client certificate could not be decrypted (encryption key mismatch)"
+      raise EnableBankingError.new(
+        "The stored client certificate could not be decrypted with the encryption keys " \
+        "of this process.",
+        :undecrypted_certificate
+      )
+    end
+
+    def looks_like_encrypted_payload?(value)
+      return false unless value.is_a?(String)
+      return false if value.include?("-----BEGIN")
+
+      parsed = JSON.parse(value)
+      parsed.is_a?(Hash) && parsed.key?("p")
+    rescue JSON::ParserError
+      false
     end
 
     def generate_jwt

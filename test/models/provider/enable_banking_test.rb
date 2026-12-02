@@ -505,4 +505,19 @@ class Provider::EnableBankingTest < ActiveSupport::TestCase
     assert_match(/\AInvalid private key: /, error.message)
     assert_no_match(/certificate/i, error.message)
   end
+
+  test "an undecrypted encryption ciphertext blob raises an actionable encryption error" do
+    ciphertext_blob = {
+      "p" => "dGVzdF9jaXBoZXJ0ZXh0",
+      "h" => { "iv" => "aXZpdml2aXZpdml2", "at" => "YXV0aHRhZ2F1dGh0YWc=" }
+    }.to_json
+
+    error = assert_raises Provider::EnableBanking::EnableBankingError do
+      Provider::EnableBanking.new(application_id: "test_app_id", client_certificate: ciphertext_blob)
+    end
+
+    assert_equal :undecrypted_certificate, error.error_type
+    assert_match(/could not be decrypted/i, error.message)
+    assert_match(/encryption key/i, error.message)
+  end
 end
